@@ -8,8 +8,10 @@ load_dotenv()
 
 # --- CONFIGURATION ---
 DEFAULT_MODEL = os.getenv("MODEL_NAME", os.getenv("GENAI_MODEL", "gemini-3-flash-preview"))
+# Support multiple env var names; prefer AI_API_KEY
 API_KEY = os.getenv("AI_API_KEY")
 PORT = int(os.getenv("PORT", "8080"))
+HOST = os.getenv("HOST", "0.0.0.0")
 
 if not API_KEY:
     print("WARNING: AI_API_KEY not found. Please set it.")
@@ -95,7 +97,7 @@ def process_interaction(history, text_input, audio_input, video_input):
 
     try:
         response = client.models.generate_content(
-            model='gemini-3-flash-preview',
+            model=DEFAULT_MODEL,
             contents=user_content_parts
         )
         full_response = response.text
@@ -111,8 +113,13 @@ def process_interaction(history, text_input, audio_input, video_input):
             bot_reply = full_response
 
     except Exception as e:
-        bot_reply = "I'm having trouble connecting to the AI right now."
-        analysis_text = f"Error: {str(e)}"
+        err = str(e)
+        if "RESOURCE_EXHAUSTED" in err or "429" in err:
+            bot_reply = "I’m temporarily rate-limited. Please try again shortly."
+            analysis_text = "Quota/rate limit reached. Consider waiting, enabling billing, or switching projects."
+        else:
+            bot_reply = "I'm having trouble connecting to the AI right now."
+            analysis_text = f"Error: {err}"
 
     # --- UPDATE CHAT HISTORY ---
     # APPEND DICTIONARIES (Format: {"role": "user", "content": "..."})
@@ -173,5 +180,5 @@ with gr.Blocks(title="AI Multimodal Interviewer") as demo:
     )
 
 if __name__ == "__main__":
-    # Bind to localhost for easy local testing; switch back to 0.0.0.0 for Cloud Run
-    demo.launch(server_name="127.0.0.1", server_port=PORT, share=False)
+    # Bind to 0.0.0.0 for container compatibility (override with HOST env if needed)
+    demo.launch(server_name=HOST, server_port=PORT, share=False)
